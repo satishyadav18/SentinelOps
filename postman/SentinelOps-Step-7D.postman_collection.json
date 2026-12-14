@@ -1,0 +1,337 @@
+{
+  "info": {
+    "name": "SentinelOps Step 7D - run in order",
+    "description": "Run the entire collection in order on localhost. Creates and removes one temporary incident. labId is local to this run.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Create test incident",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:8080/api/incidents",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"title\":\"Step 7D lifecycle check\",\"serviceName\":\"sentinelops-test\",\"severity\":\"LOW\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create test incident\", function () {",
+              "  pm.response.to.have.status(201);",
+              "  const data = pm.response.json();",
+              "  pm.expect(data.status === 'OPEN' && !!data.id && data.createdAt === data.updatedAt).to.equal(true);",
+              "  pm.variables.set('labId',data.id); pm.variables.set('created',data.createdAt);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List includes test incident",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:8080/api/incidents"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"List includes test incident\", function () {",
+              "  pm.response.to.have.status(200);",
+              "  const data = pm.response.json();",
+              "  pm.expect(data.some(row => row.id === pm.variables.get('labId'))).to.equal(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Start investigation",
+      "request": {
+        "method": "PATCH",
+        "url": "http://localhost:8080/api/incidents/{{labId}}/status",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"INVESTIGATING\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Start investigation\", function () {",
+              "  pm.response.to.have.status(200);",
+              "  const data = pm.response.json();",
+              "  const fraction = t => Number(((t.split('.')[1] || '').replace('Z','')+'000000000').slice(0,9));",
+              "  const near = (a,b) => Math.abs((Date.parse(a)-Date.parse(b))*1e6 + fraction(a)%1e6 - fraction(b)%1e6) <= 500;",
+              "  pm.expect(data.id === pm.variables.get('labId') && near(data.createdAt, pm.variables.get('created')) && data.status === 'INVESTIGATING' && data.updatedAt !== data.createdAt).to.equal(true);",
+              "  pm.variables.set('updated',data.updatedAt);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read persisted investigation",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:8080/api/incidents/{{labId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Read persisted investigation\", function () {",
+              "  pm.response.to.have.status(200);",
+              "  const data = pm.response.json();",
+              "  const fraction = t => Number(((t.split('.')[1] || '').replace('Z','')+'000000000').slice(0,9));",
+              "  const near = (a,b) => Math.abs((Date.parse(a)-Date.parse(b))*1e6 + fraction(a)%1e6 - fraction(b)%1e6) <= 500;",
+              "  pm.expect(data.id === pm.variables.get('labId') && near(data.createdAt, pm.variables.get('created')) && data.status === 'INVESTIGATING' && near(data.updatedAt, pm.variables.get('updated'))).to.equal(true);",
+              "  pm.variables.set('updated',data.updatedAt); pm.variables.set('created',data.createdAt);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject skipping resolution",
+      "request": {
+        "method": "PATCH",
+        "url": "http://localhost:8080/api/incidents/{{labId}}/status",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"CLOSED\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Reject skipping resolution\", function () {",
+              "  pm.response.to.have.status(409);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Confirm conflict preserved incident",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:8080/api/incidents/{{labId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Confirm conflict preserved incident\", function () {",
+              "  pm.response.to.have.status(200);",
+              "  const data = pm.response.json();",
+              "  const fraction = t => Number(((t.split('.')[1] || '').replace('Z','')+'000000000').slice(0,9));",
+              "  const near = (a,b) => Math.abs((Date.parse(a)-Date.parse(b))*1e6 + fraction(a)%1e6 - fraction(b)%1e6) <= 500;",
+              "  pm.expect(data.id === pm.variables.get('labId') && data.createdAt === pm.variables.get('created') && data.status === 'INVESTIGATING' && data.updatedAt === pm.variables.get('updated')).to.equal(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Resolve",
+      "request": {
+        "method": "PATCH",
+        "url": "http://localhost:8080/api/incidents/{{labId}}/status",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"RESOLVED\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Resolve\", function () {",
+              "  pm.response.to.have.status(200);",
+              "  const data = pm.response.json();",
+              "  const fraction = t => Number(((t.split('.')[1] || '').replace('Z','')+'000000000').slice(0,9));",
+              "  const near = (a,b) => Math.abs((Date.parse(a)-Date.parse(b))*1e6 + fraction(a)%1e6 - fraction(b)%1e6) <= 500;",
+              "  pm.expect(data.id === pm.variables.get('labId') && near(data.createdAt, pm.variables.get('created')) && data.status === 'RESOLVED' && data.updatedAt !== pm.variables.get('updated')).to.equal(true);",
+              "  pm.variables.set('updated',data.updatedAt);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read persisted resolution",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:8080/api/incidents/{{labId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Read persisted resolution\", function () {",
+              "  pm.response.to.have.status(200);",
+              "  const data = pm.response.json();",
+              "  const fraction = t => Number(((t.split('.')[1] || '').replace('Z','')+'000000000').slice(0,9));",
+              "  const near = (a,b) => Math.abs((Date.parse(a)-Date.parse(b))*1e6 + fraction(a)%1e6 - fraction(b)%1e6) <= 500;",
+              "  pm.expect(data.id === pm.variables.get('labId') && near(data.createdAt, pm.variables.get('created')) && data.status === 'RESOLVED' && near(data.updatedAt, pm.variables.get('updated'))).to.equal(true);",
+              "  pm.variables.set('updated',data.updatedAt); pm.variables.set('created',data.createdAt);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Repeat resolution",
+      "request": {
+        "method": "PATCH",
+        "url": "http://localhost:8080/api/incidents/{{labId}}/status",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"RESOLVED\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Repeat resolution\", function () {",
+              "  pm.response.to.have.status(200);",
+              "  const data = pm.response.json();",
+              "  const fraction = t => Number(((t.split('.')[1] || '').replace('Z','')+'000000000').slice(0,9));",
+              "  const near = (a,b) => Math.abs((Date.parse(a)-Date.parse(b))*1e6 + fraction(a)%1e6 - fraction(b)%1e6) <= 500;",
+              "  pm.expect(data.id === pm.variables.get('labId') && data.createdAt === pm.variables.get('created') && data.status === 'RESOLVED' && data.updatedAt === pm.variables.get('updated')).to.equal(true);",
+              "  pm.variables.set('updated',data.updatedAt);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Confirm persisted resolution",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:8080/api/incidents/{{labId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Confirm persisted resolution\", function () {",
+              "  pm.response.to.have.status(200);",
+              "  const data = pm.response.json();",
+              "  const fraction = t => Number(((t.split('.')[1] || '').replace('Z','')+'000000000').slice(0,9));",
+              "  const near = (a,b) => Math.abs((Date.parse(a)-Date.parse(b))*1e6 + fraction(a)%1e6 - fraction(b)%1e6) <= 500;",
+              "  pm.expect(data.id === pm.variables.get('labId') && data.createdAt === pm.variables.get('created') && data.status === 'RESOLVED' && data.updatedAt === pm.variables.get('updated')).to.equal(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Delete only test incident",
+      "request": {
+        "method": "DELETE",
+        "url": "http://localhost:8080/api/incidents/{{labId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Delete only test incident\", function () {",
+              "  pm.response.to.have.status(204);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Confirm deletion",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:8080/api/incidents/{{labId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Confirm deletion\", function () {",
+              "  pm.response.to.have.status(404);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
