@@ -1,9 +1,13 @@
 
 package com.sentinelops.incident.service;
 
-import java.util.List;
 import java.util.UUID;
+import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,6 +17,7 @@ import com.sentinelops.incident.dto.UpdateIncidentStatusRequest;
 import com.sentinelops.incident.entity.Incident;
 import com.sentinelops.incident.exception.IncidentNotFoundException;
 import com.sentinelops.incident.repository.IncidentRepository;
+import com.sentinelops.incident.specification.IncidentSpecifications;
 
 @Service
 public class IncidentService {
@@ -33,10 +38,22 @@ public class IncidentService {
         return toResponse(incidentRepository.save(incident));
     }
 
-    public List<IncidentResponse> getAllIncidents() {
-        return incidentRepository.findAll().stream()
-                .map(IncidentService::toResponse)
-                .toList();
+    public Page<IncidentResponse> getIncidents(int page, int size, String sortBy,
+                                               Sort.Direction direction, Incident.Severity severity,
+                                               Incident.Status status, String title) {
+        // Break ties consistently when several incidents share the same sort value.
+        var request = PageRequest.of(page, size, Sort.by(direction, sortBy, "id"));
+        Specification<Incident> filters = Specification.allOf(
+                IncidentSpecifications.hasSeverity(severity),
+                IncidentSpecifications.hasStatus(status),
+                IncidentSpecifications.titleContains(title)
+        );
+        return incidentRepository.findAll(filters, request).map(IncidentService::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Incident.Change> history(UUID id) {
+        return findIncident(id).getHistory();
     }
 
     public IncidentResponse getIncidentById(UUID id) {
@@ -45,7 +62,8 @@ public class IncidentService {
 
     @Transactional
     public IncidentResponse updateIncidentStatus(UUID id, UpdateIncidentStatusRequest request) {
-        Incident incident = findIncident(id);
+        Incident incident = incidentRepository.findForStatusUpdate(id)
+                .orElseThrow(() -> new IncidentNotFoundException(id));
         if (incident.transitionTo(request.status())) {
             // Run @PreUpdate before copying updatedAt into the response.
             incidentRepository.flush();

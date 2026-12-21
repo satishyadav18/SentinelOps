@@ -14,6 +14,11 @@ __pycache__/
 .env
 .env.*
 !.env.example
+.local/
+.pytest_cache/
+*.tsbuildinfo
+*.dump
+*.backup
 
 # IDE
 .vscode/

@@ -4,7 +4,11 @@ package com.sentinelops.incident.entity;
 import com.sentinelops.incident.exception.InvalidStatusTransitionException;
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 
 @Entity
 @Table(name = "incidents")
@@ -39,6 +43,20 @@ public class Incident {
     @Column(nullable = false)
     private Status status = Status.OPEN;
 
+    @Embeddable
+    public record Change(@Enumerated(EnumType.STRING) Status previousStatus,
+                         @Enumerated(EnumType.STRING) Status newStatus, Instant changedAt) {}
+
+    @ElementCollection
+    @CollectionTable(name = "incident_history", joinColumns = @JoinColumn(name = "incident_id"))
+    @OrderColumn(name = "change_number")
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    private List<Change> history = new ArrayList<>();
+
+    public List<Change> getHistory() {
+        return List.copyOf(history);
+    }
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -53,6 +71,7 @@ public class Incident {
         Instant now = Instant.now();
         createdAt = now;
         updatedAt = now;
+        history.add(new Change(null, status, now));
     }
 
     @PreUpdate
@@ -114,6 +133,7 @@ public class Incident {
         if (!allowed) {
             throw new InvalidStatusTransitionException(status, next);
         }
+        history.add(new Change(status, next, Instant.now()));
         status = next;
         return true;
     }

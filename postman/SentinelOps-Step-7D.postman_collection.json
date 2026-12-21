@@ -4,6 +4,10 @@
     "description": "Run the entire collection in order on localhost. Creates and removes one temporary incident. labId is local to this run.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{"key": "token", "value": "{{SENTINELOPS_ADMIN_TOKEN}}", "type": "string"}]
+  },
   "item": [
     {
       "name": "Create test incident",
@@ -53,7 +57,9 @@
               "pm.test(\"List includes test incident\", function () {",
               "  pm.response.to.have.status(200);",
               "  const data = pm.response.json();",
-              "  pm.expect(data.some(row => row.id === pm.variables.get('labId'))).to.equal(true);",
+              "  pm.expect(data.page).to.equal(0);",
+              "  pm.expect(data.size).to.equal(10);",
+              "  pm.expect(data.content.some(row => row.id === pm.variables.get('labId'))).to.equal(true);",
               "});"
             ]
           }
@@ -144,6 +150,13 @@
             "exec": [
               "pm.test(\"Reject skipping resolution\", function () {",
               "  pm.response.to.have.status(409);",
+              "  const error = pm.response.json();",
+              "  pm.expect(error.status).to.equal(409);",
+              "  pm.expect(error.error).to.equal('Conflict');",
+              "  pm.expect(error.message).to.equal('Cannot change incident status from INVESTIGATING to CLOSED');",
+              "  pm.expect(error.path).to.equal('/api/incidents/' + pm.variables.get('labId') + '/status');",
+              "  pm.expect(error.timestamp).to.be.a('string').and.not.empty;",
+              "  pm.expect(error.fieldErrors).to.deep.equal({});",
               "});"
             ]
           }

@@ -16,6 +16,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -32,7 +36,7 @@ class IncidentServiceTest {
     void onlyFlushesWhenStatusAdvances(Status current, Status requested, boolean changed) {
         IncidentRepository repository = mock(IncidentRepository.class);
         UUID id = UUID.randomUUID();
-        when(repository.findById(id)).thenReturn(Optional.of(incidentAt(current)));
+        when(repository.findForStatusUpdate(id)).thenReturn(Optional.of(incidentAt(current)));
 
         IncidentResponse result = new IncidentService(repository).updateIncidentStatus(
                 id, new UpdateIncidentStatusRequest(requested));
@@ -52,7 +56,7 @@ class IncidentServiceTest {
         IncidentRepository repository = mock(IncidentRepository.class);
         UUID id = UUID.randomUUID();
         Incident incident = incidentAt(current);
-        when(repository.findById(id)).thenReturn(Optional.of(incident));
+        when(repository.findForStatusUpdate(id)).thenReturn(Optional.of(incident));
         IncidentService service = new IncidentService(repository);
 
         assertThrows(InvalidStatusTransitionException.class, () ->
@@ -87,7 +91,7 @@ class IncidentServiceTest {
         when(incident.getId()).thenReturn(id);
         when(incident.getCreatedAt()).thenReturn(created);
         when(incident.getUpdatedAt()).thenReturn(created);
-        when(repository.findById(id)).thenReturn(Optional.of(incident));
+        when(repository.findForStatusUpdate(id)).thenReturn(Optional.of(incident));
         doAnswer(call -> {
             assertEquals(Incident.Status.INVESTIGATING, incident.getStatus());
             when(incident.getUpdatedAt()).thenReturn(updated);
@@ -106,11 +110,11 @@ class IncidentServiceTest {
         IncidentRepository repository = mock(IncidentRepository.class);
         IncidentService service = new IncidentService(repository);
         UUID id = UUID.randomUUID();
-        when(repository.findById(id)).thenReturn(Optional.empty());
+        when(repository.findForStatusUpdate(id)).thenReturn(Optional.empty());
         UpdateIncidentStatusRequest request = new UpdateIncidentStatusRequest(Incident.Status.INVESTIGATING);
 
         assertThrows(IncidentNotFoundException.class, () -> service.updateIncidentStatus(id, request));
-        verify(repository).findById(id);
+        verify(repository).findForStatusUpdate(id);
         verifyNoMoreInteractions(repository);
     }
 
@@ -157,13 +161,18 @@ class IncidentServiceTest {
         when(saved.getUpdatedAt()).thenReturn(updated);
         when(repository.save(any(Incident.class))).thenReturn(saved);
         when(repository.findById(id)).thenReturn(Optional.of(saved));
-        when(repository.findAll()).thenReturn(List.of(saved));
+        var page = PageRequest.of(1, 10, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        when(repository.findAll(org.mockito.ArgumentMatchers.<Specification<Incident>>any(), eq(page)))
+                .thenReturn(new PageImpl<>(List.of(saved), page, 11));
 
         IncidentResponse expected = new IncidentResponse(id, "Payment failure", "HTTP 500",
                 "payments", Incident.Severity.CRITICAL, Incident.Status.INVESTIGATING,
                 created, updated);
         assertEquals(expected, service.createIncident(input));
         assertEquals(expected, service.getIncidentById(id));
-        assertEquals(List.of(expected), service.getAllIncidents());
+        var results = service.getIncidents(1, 10, "createdAt", Sort.Direction.DESC, null, null, null);
+        assertEquals(List.of(expected), results.getContent());
+        assertEquals(11, results.getTotalElements());
+        assertEquals(2, results.getTotalPages());
     }
 }

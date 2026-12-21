@@ -1,0 +1,71 @@
+name: Check SentinelOps
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  java:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-ci-only
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: sentinelops
+          POSTGRES_USER: sentinel_user
+          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-ci-only
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U sentinel_user -d sentinelops" --health-interval 5s --health-timeout 3s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - run: ./mvnw -B verify
+        working-directory: backend/incident-service
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - working-directory: backend/ai-service
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pytest -q
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p /tmp/source
+          git archive HEAD | tar -x -C /tmp/source
+          docker run --rm --network none -v /tmp/source:/src:ro zricethezav/gitleaks:v8.24.3 dir /src --config /src/.gitleaks.toml --redact --no-banner
+  full-stack:
+    runs-on: ubuntu-latest
+    needs: [java, python, frontend, secrets]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - shell: pwsh
+        run: ./scripts/Test-Compose.ps1 -Build

@@ -1,0 +1,18 @@
+title = "SentinelOps"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "database-password-fallback"
+description = "Database credential embedded as a Compose or Spring fallback"
+regex = '''(?i)\$\{(?:POSTGRES_PASSWORD|SPRING_DATASOURCE_PASSWORD):-?([^}\s]+)\}'''
+secretGroup = 1
+
+[[rules]]
+id = "literal-database-password"
+description = "Database password stored as a literal"
+regex = '''(?im)^\s*(?:POSTGRES_PASSWORD|spring\.datasource\.password|ADMIN_TOKEN|VIEWER_TOKEN|INVESTIGATION_KEY)\s*[:=]\s*["']?([a-zA-Z0-9_@!#%.-]{5,})'''
+secretGroup = 1
+[[rules.allowlists]]
+regexes = ['''^replace_with_a_unique_local_password$''', '''^REPLACE_WITH_YOUR_OWN_RANDOM_VALUE$''']

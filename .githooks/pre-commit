@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+export MSYS_NO_PATHCONV=1
+export MSYS2_ARG_CONV_EXCL='*'
+if git diff --cached --name-only --diff-filter=ACMR | grep -Ei '(^|/)(\.env($|\.)|.*\.(dump|backup)$|\.local/)' | grep -Ev '(^|/)\.env\.example$'; then
+  echo "Private configuration or backup staged. Unstage it before committing." >&2
+  exit 1
+fi
+git diff --cached --no-ext-diff --no-color --unified=0 | sed -n 's/^+//p' |
+  docker run --rm -i --network none -v "$(git rev-parse --show-toplevel)/.gitleaks.toml:/rules.toml:ro" zricethezav/gitleaks:v8.24.3 stdin --config /rules.toml --redact --no-banner
